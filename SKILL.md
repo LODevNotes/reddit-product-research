@@ -28,17 +28,8 @@ Before any fresh collection, check whether `APIFY_TOKEN` is configured without p
 ### First-Time Setup
 
 1. In [Apify's API & Integrations settings](https://console.apify.com/settings/integrations), open Personal API tokens and choose Create a new token. Ask the user to enter the token locally.
-2. Set `APIFY_TOKEN` in the local environment that runs Codex or the collection script. On Windows, the user can open PowerShell and paste the token at the hidden prompt:
-
-   ```powershell
-   [Environment]::SetEnvironmentVariable(
-     'APIFY_TOKEN',
-     [System.Net.NetworkCredential]::new('', (Read-Host 'Apify API Token' -AsSecureString)).Password,
-     'User'
-   )
-   ```
-
-3. Ask the user to confirm when setup is complete. On Windows, if the PowerShell process used by Codex does not already have the variable, load it from the current user's environment in the same shell invocation that runs the script:
+2. Set `APIFY_TOKEN` in the local environment that runs Codex or the collection script. On Windows, open **Edit environment variables for your account** from Start. Under User variables, add or edit `APIFY_TOKEN` and paste the copied token into Variable value. Save the change with OK. This uses a normal Windows text field for pasting.
+3. Ask the user to confirm when setup is complete. If the standard Codex shell is sandboxed and still reports a missing value, verify the setting in the approved host shell before asking the user to configure it again. On Windows, if the host PowerShell process used by Codex does not already have the variable, load it from the current user's environment in the same shell invocation that runs the script:
 
    ```powershell
    if ([string]::IsNullOrWhiteSpace($env:APIFY_TOKEN)) {
