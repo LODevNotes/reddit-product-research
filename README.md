@@ -2,19 +2,36 @@
 
 Turn Reddit posts and comments into practical product opportunity insights, especially for Amazon product research.
 
-This repository contains a Codex skill plus a read-only Reddit JSON helper script. It is designed for research workflows where you collect public Reddit posts/comments, check data completeness, and then analyze user pain points, buying intent, product language, risks, and validation steps.
+This repository contains a Codex skill with automatic Apify collection and a direct Reddit JSON helper. Collect public posts and comments, check their coverage, then analyze user pain points, buying intent, product language, risks, and validation steps.
 
 ## What Is Included
 
 - `SKILL.md` - Codex skill instructions for Reddit product research.
+- `scripts/reddit-apify.mjs` - Automatic Reddit collection using the Apify Reddit Scraper.
 - `scripts/reddit-readonly.mjs` - A read-only CLI for public Reddit JSON endpoints.
 - `agents/openai.yaml` - Agent metadata for Codex/OpenAI skill usage.
 
 ## Requirements
 
-- Node.js 18 or newer.
-- Public network access to `reddit.com`.
+- Node.js 18 or newer. The Apify CLI requires Node.js 18.3 or newer.
+- For Apify collection, set `APIFY_TOKEN` in the process environment and allow network access to `api.apify.com`.
+- For direct JSON collection, allow network access to `reddit.com`.
 - No Reddit login, cookies, posting, voting, or moderation access is required.
+
+## Automatic Apify Collection
+
+The skill uses [Automation Lab's Reddit Scraper](https://apify.com/automation-lab/reddit-scraper/input-schema). It first collects candidate posts and then fetches comments for selected threads. Configure the Apify token through your shell or secret manager.
+
+```bash
+npm run apify -- search CampingGear "camping storage" "gear organization" --limit 10
+npm run apify -- posts CampingGear --sort top --time month --limit 10
+npm run apify -- thread "<reddit-post-url-1>" "<reddit-post-url-2>" --commentLimit 60 --depth 6
+npm run apify -- collect "<run-id>"
+```
+
+Use `search all` for an unscoped Reddit search. Pass several queries as separate quoted arguments. The post limit applies to each source or query. `--max-charge` sets the USD cap for an individual Actor run and defaults to `0.25`. The `collect` command resumes an existing run without starting a new one.
+
+The CLI writes JSON to standard output and prints the Apify run ID to standard error. Successful output includes the dataset ID, post and comment rows, and observed comment counts by post. The Actor only returns available comments. Use the run status message and row warnings when interpreting missing data or counts. Keep Reddit permalinks with any evidence cited.
 
 ## Quick Start
 

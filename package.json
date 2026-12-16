@@ -7,6 +7,7 @@
     "reddit-product-research": "./scripts/reddit-readonly.mjs"
   },
   "scripts": {
+    "apify": "node scripts/reddit-apify.mjs",
     "reddit": "node scripts/reddit-readonly.mjs",
     "smoke": "node scripts/reddit-readonly.mjs"
   },

@@ -1,6 +1,6 @@
 ---
 name: reddit-product-research
-description: Use when Codex needs to perform Reddit-based product research, especially for Amazon product development, product opportunity discovery, user pain point mining, subreddit analysis, comment analysis, competitor complaint discovery, user-language extraction, and product validation planning. This skill supports a browser-manual JSON workflow as the primary path and a bundled read-only script as an optional fallback.
+description: Use when Codex needs to perform Reddit-based product research, especially for Amazon product development, product opportunity discovery, user pain point mining, subreddit analysis, comment analysis, competitor complaint discovery, user-language extraction, and product validation planning. Supports automatic collection through Apify, a direct read-only Reddit script, and manual Reddit JSON.
 ---
 
 # Reddit Product Research
@@ -19,9 +19,29 @@ The user is building Amazon products across categories such as home, outdoor, sp
 - Do not overclaim. If evidence is thin, say so.
 - Do not make the skill category-specific. Adapt the analysis to the product category in the user's request.
 
-## Primary Workflow: Browser JSON
+## Automatic Collection With Apify
 
-Use this workflow when Codex or the shell cannot directly access Reddit.
+Use this workflow when the task needs fresh Reddit data and `APIFY_TOKEN` is available. Use supplied Reddit data first when it already covers the task. Send only public Reddit queries and URLs to the Apify Actor. Read the token from the process environment. Keep it out of commands, URLs, logs, and files.
+
+1. Expand the product idea into English search terms and select the first one or two relevant subreddits. If the user already supplied specific post URLs for comment research, go directly to step 3.
+2. Run `search` in each selected subreddit or `posts` for a community overview. Start with 10 posts per source. Rank the results using Deep-Dive Priority Scoring.
+3. In a single `thread` run, collect the available comments for the 3–5 selected posts or the posts supplied by the user. Start with up to 60 comments per post and six reply levels. Increase the limits when the user needs greater coverage and the sample warrants it.
+4. Read the returned JSON. Keep the run ID, dataset ID and original Reddit permalinks with the evidence. Apply the data and comment completeness gates before analyzing. Check `otherItems`, row `warnings`, and the run status message when a target returns no posts or partial fields.
+
+```bash
+node {baseDir}/scripts/reddit-apify.mjs search CampingGear "camping storage" "gear organization" --limit 10
+node {baseDir}/scripts/reddit-apify.mjs posts CampingGear --sort top --time month --limit 10
+node {baseDir}/scripts/reddit-apify.mjs thread "<reddit-post-url-1>" "<reddit-post-url-2>" --commentLimit 60 --depth 6
+node {baseDir}/scripts/reddit-apify.mjs collect "<run-id>"
+```
+
+The Actor charges per run and per collected result according to the Apify account tier. The script passes a default cap of USD 0.25 per Actor run. Use `--max-charge` when the user specifies a different per-run cap. For a total budget, keep the combined caps of all planned runs within that budget.
+
+If the script returns an error with a run ID after starting the Actor, use `collect` for that run before considering a new one. If the start call failed without a run ID, check the Apify run history before retrying to avoid duplicate charges. When Apify is unavailable, use the direct read-only script or the browser JSON workflow for the missing data.
+
+## Browser JSON Workflow
+
+Use this workflow when automatic collection is unavailable or the user provides Reddit JSON manually.
 
 1. Clarify the research target: product idea, target user, country or market, subreddit, and English keywords.
 2. Generate Reddit JSON links for the user to open in a browser.
@@ -40,12 +60,14 @@ Classify the data source:
 - B. Reddit JSON returned successfully by the bundled read-only script.
 - C. Only Reddit links, post titles, screenshots, or partial webpage snippets.
 - D. Only a user-written or AI-written summary of Reddit content.
+- E. Structured public Reddit posts and comments collected through Apify.
 
 Allowed analysis by source:
 
 - A or B: Analyze posts and comments directly. State whether the JSON includes a post list, a full thread, or both.
-- C: Do not perform full Reddit analysis. Generate the exact JSON links the user should open, explain what each link is for, and ask the user to paste the full JSON page text or upload it as a `.txt` file.
+- C: Try the available automatic collection route for the links. If the remaining evidence is still partial, generate the exact JSON links the user should open and explain which data to paste or upload before full analysis.
 - D: Treat it as a secondary summary only. Use it to plan the next data collection step, not as original Reddit evidence.
+- E: Analyze the actual post bodies and comment text returned. A search result can lack a post body. Check each thread's `sourceCommentCount` against `collectedCommentsWithText` and treat comment coverage as unverified.
 
 Always include a short data completeness statement near the beginning:
 
@@ -67,7 +89,7 @@ For full comment analysis, ask the user to open this pattern:
 https://www.reddit.com/r/{subreddit}/comments/{post_id}.json?limit=100&depth=6
 ```
 
-Post-list JSON such as `hot.json`, `new.json`, `top.json`, and `search.json` can support topic mapping and deep-dive post selection, but it does not prove full comment-level pain points or buying intent.
+Post-list JSON such as `hot.json`, `new.json`, `top.json`, and `search.json`, and Apify results containing only posts, support topic mapping and deep-dive post selection. Comment-level pain points and buying intent require comment evidence.
 
 ## No Strong Conclusions From Post Lists
 
@@ -98,11 +120,13 @@ If only post-list JSON is available, clearly say in Chinese:
 
 Before drawing conclusions from a Reddit comment thread, verify whether the comment data appears complete.
 
-Check all of these:
+For native Reddit JSON, check all of these:
 
 - Compare the post's `num_comments` with the number of parsed comments.
 - Check whether any `kind: "more"` nodes exist in the JSON.
 - Check whether comments appear truncated, missing replies, or limited by `limit` and `depth`.
+
+For Apify results, use the available `sourceCommentCount`, count of distinct collected comments with text, requested limits, and Actor warnings. A `null` source count means unknown. Treat `numComments: 0` without a source count as unknown. `kind: "more"` is specific to native Reddit JSON. Apify can reach the requested cap, omit subthreads, or limit public metadata. Say in Chinese how many comments were collected, what was reported by the source when available, and that coverage is unverified. Use incomplete samples for preliminary findings and collect corroboration across threads before upgrading the evidence.
 
 If parsed comments are fewer than `num_comments`, or if any `kind: "more"` nodes exist, do not claim that all comments were read. Clearly tell the user in Chinese:
 
@@ -277,7 +301,7 @@ Use this when the user wants to understand a subreddit before choosing a product
 
 The goal is to reduce information overload. Do not jump directly to product ideas. First build a map of what people talk about.
 
-1. Start with 10-20 posts from `hot`, `new`, or `top`.
+1. Start with 10-20 posts from `hot`, `new`, or `top` using the available collection route.
 2. Classify each post into topic buckets.
 3. Count how often each bucket appears.
 4. Separate product-research-worthy buckets from social chatter.
@@ -346,7 +370,7 @@ Use these labels:
 - 弱: One-off signal from one user or one thread.
 - 未证明: Plausible idea, but not directly supported by the uploaded Reddit data.
 
-When the user challenges an inference, return to direct evidence from the uploaded Reddit data.
+When the user challenges an inference, return to direct evidence from the collected or uploaded Reddit data.
 
 ## Counter Evidence And Risk Check
 
