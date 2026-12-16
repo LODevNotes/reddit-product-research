@@ -20,7 +20,7 @@ This repository contains a Codex skill with automatic Apify collection and a dir
 
 ## Automatic Apify Collection
 
-The skill uses [Automation Lab's Reddit Scraper](https://apify.com/automation-lab/reddit-scraper/input-schema). It first collects candidate posts and then fetches comments for selected threads. Configure the Apify token through your shell or secret manager.
+The skill uses [Automation Lab's Reddit Scraper](https://apify.com/automation-lab/reddit-scraper/input-schema) by default for fresh data. It first collects candidate posts and then fetches comments for selected threads. If `APIFY_TOKEN` is missing, the skill guides you through [Apify token setup](https://console.apify.com/settings/integrations) and waits for you to finish. The browser JSON workflow is available when you explicitly choose manual collection.
 
 ```bash
 npm run apify -- search CampingGear "camping storage" "gear organization" --limit 10
@@ -33,9 +33,9 @@ Use `search all` for an unscoped Reddit search. Pass several queries as separate
 
 The CLI writes JSON to standard output and prints the Apify run ID to standard error. Successful output includes the dataset ID, post and comment rows, and observed comment counts by post. The Actor only returns available comments. Use the run status message and row warnings when interpreting missing data or counts. Keep Reddit permalinks with any evidence cited.
 
-## Quick Start
+## Direct Reddit CLI
 
-Run the script directly with Node:
+Use this helper when explicitly choosing direct Reddit JSON collection. Run it with Node:
 
 ```bash
 node scripts/reddit-readonly.mjs search all "kitchen organizer" --limit 10

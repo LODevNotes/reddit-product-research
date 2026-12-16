@@ -1,6 +1,6 @@
 ---
 name: reddit-product-research
-description: Use when Codex needs to perform Reddit-based product research, especially for Amazon product development, product opportunity discovery, user pain point mining, subreddit analysis, comment analysis, competitor complaint discovery, user-language extraction, and product validation planning. Supports automatic collection through Apify, a direct read-only Reddit script, and manual Reddit JSON.
+description: Use when Codex needs to perform Reddit-based product research, especially for Amazon product development, product opportunity discovery, user pain point mining, subreddit analysis, comment analysis, competitor complaint discovery, user-language extraction, and product validation planning. Collect fresh Reddit data with Apify by default. Guide users through token setup when credentials are missing. Use manual Reddit JSON only when the user explicitly opts out of Apify.
 ---
 
 # Reddit Product Research
@@ -21,7 +21,34 @@ The user is building Amazon products across categories such as home, outdoor, sp
 
 ## Automatic Collection With Apify
 
-Use this workflow when the task needs fresh Reddit data and `APIFY_TOKEN` is available. Use supplied Reddit data first when it already covers the task. Send only public Reddit queries and URLs to the Apify Actor. Read the token from the process environment. Keep it out of commands, URLs, logs, and files.
+Apify is the default for every task that needs fresh Reddit data. Analyze supplied Reddit data directly when it already answers the task.
+
+Before any fresh collection, check whether `APIFY_TOKEN` is configured without printing its value. If it is missing, explain how to configure it and wait for the user to finish. Preserve the research brief and resume the same task after configuration. Keep Apify as the collection method when troubleshooting API errors or partial results. Switch to the Browser JSON Workflow only when the user explicitly declines Apify setup or requests manual collection.
+
+### First-Time Setup
+
+1. In [Apify's API & Integrations settings](https://console.apify.com/settings/integrations), open Personal API tokens and choose Create a new token. Ask the user to enter the token locally.
+2. Set `APIFY_TOKEN` in the local environment that runs Codex or the collection script. On Windows, the user can open PowerShell and paste the token at the hidden prompt:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable(
+     'APIFY_TOKEN',
+     [System.Net.NetworkCredential]::new('', (Read-Host 'Apify API Token' -AsSecureString)).Password,
+     'User'
+   )
+   ```
+
+3. Ask the user to confirm when setup is complete. On Windows, if the PowerShell process used by Codex does not already have the variable, load it from the current user's environment in the same shell invocation that runs the script:
+
+   ```powershell
+   if ([string]::IsNullOrWhiteSpace($env:APIFY_TOKEN)) {
+     $env:APIFY_TOKEN = [Environment]::GetEnvironmentVariable('APIFY_TOKEN', 'User')
+   }
+   ```
+
+Keep the token value local and pass it to the script through the process environment. Send only public Reddit queries and URLs to the Apify Actor.
+
+### Collection Steps
 
 1. Expand the product idea into English search terms and select the first one or two relevant subreddits. If the user already supplied specific post URLs for comment research, go directly to step 3.
 2. Run `search` in each selected subreddit or `posts` for a community overview. Start with 10 posts per source. Rank the results using Deep-Dive Priority Scoring.
@@ -37,11 +64,11 @@ node {baseDir}/scripts/reddit-apify.mjs collect "<run-id>"
 
 The Actor charges per run and per collected result according to the Apify account tier. The script passes a default cap of USD 0.25 per Actor run. Use `--max-charge` when the user specifies a different per-run cap. For a total budget, keep the combined caps of all planned runs within that budget.
 
-If the script returns an error with a run ID after starting the Actor, use `collect` for that run before considering a new one. If the start call failed without a run ID, check the Apify run history before retrying to avoid duplicate charges. When Apify is unavailable, use the direct read-only script or the browser JSON workflow for the missing data.
+If a request fails with an authorization error, help the user check token expiration and access, then retry after the credential issue is resolved. If the Actor has started and the local wait or download fails, use `collect` with the run ID. If the start request's outcome is unclear and no run ID was returned, check the Apify run history before retrying to avoid duplicate charges. Explain any Apify blocker to the user and wait if you cannot resolve it.
 
 ## Browser JSON Workflow
 
-Use this workflow when automatic collection is unavailable or the user provides Reddit JSON manually.
+Use this workflow to collect fresh data only when the user explicitly declines Apify setup or asks for manual collection. User-supplied JSON can be analyzed directly.
 
 1. Clarify the research target: product idea, target user, country or market, subreddit, and English keywords.
 2. Generate Reddit JSON links for the user to open in a browser.
@@ -65,7 +92,7 @@ Classify the data source:
 Allowed analysis by source:
 
 - A or B: Analyze posts and comments directly. State whether the JSON includes a post list, a full thread, or both.
-- C: Try the available automatic collection route for the links. If the remaining evidence is still partial, generate the exact JSON links the user should open and explain which data to paste or upload before full analysis.
+- C: Use Apify to collect the missing evidence. If the user has explicitly chosen manual collection, generate the exact Reddit JSON links and explain which data to paste or upload before full analysis.
 - D: Treat it as a secondary summary only. Use it to plan the next data collection step, not as original Reddit evidence.
 - E: Analyze the actual post bodies and comment text returned. A search result can lack a post body. Check each thread's `sourceCommentCount` against `collectedCommentsWithText` and treat comment coverage as unverified.
 
@@ -75,15 +102,15 @@ Always include a short data completeness statement near the beginning:
 - 是否包含完整帖子内容
 - 是否包含完整评论内容
 - 当前结论可信度
-- 是否需要用户补充 JSON
+- 下一步如何补齐数据，手动流程中说明是否需要用户补充 JSON
 
-If JSON is missing, say this clearly in Chinese:
+When the user has chosen manual collection and JSON is missing, say this clearly in Chinese:
 
 ```text
 当前还没有完整 Reddit JSON，不能做完整评论分析。请打开下面的 JSON 链接，复制整个页面内容，或保存为 .txt 上传。拿到 JSON 后，我会继续分析用户痛点、购买意图、产品机会和风险。
 ```
 
-For full comment analysis, ask the user to open this pattern:
+For comment collection in the manual workflow, ask the user to open this pattern:
 
 ```text
 https://www.reddit.com/r/{subreddit}/comments/{post_id}.json?limit=100&depth=6
@@ -100,7 +127,7 @@ Post-list JSON may support:
 - subreddit topic mapping
 - post-type classification
 - candidate post selection
-- recommended comment JSON links
+- selected Reddit permalinks for the next comment collection run
 - preliminary hypotheses clearly labeled as unproven
 
 Post-list JSON does not prove:
@@ -135,9 +162,9 @@ If parsed comments are fewer than `num_comments`, or if any `kind: "more"` nodes
 - 当前 JSON 实际解析到多少条评论。
 - 是否发现 `more` 节点或其他未展开评论迹象。
 - 因为评论不完整，当前只能做初步分析，不能做强结论。
-- 用户应该如何补抓完整评论 JSON 后再继续下一步。
+- 接下来如何用当前的采集方式补齐证据。
 
-Recommended user instruction when comments are incomplete:
+Recommended user instruction when comments are incomplete in the manual workflow:
 
 ```text
 当前这份评论 JSON 没有抓全，不能保证已经阅读全部评论。请打开原帖 JSON 链接：
@@ -187,7 +214,7 @@ https://www.reddit.com/search.json?q={query}&limit=20
 
 ## Optional Script Workflow
 
-Use the bundled script only if local network access works:
+Use the bundled direct Reddit script only if the user specifically requests it and local network access works:
 
 ```bash
 node {baseDir}/scripts/reddit-readonly.mjs search all "kitchen organizer" --limit 10
@@ -195,11 +222,11 @@ node {baseDir}/scripts/reddit-readonly.mjs thread "<post_id_or_reddit_url>" --co
 node {baseDir}/scripts/reddit-readonly.mjs search all "kitchen organizer" --limit 10 --proxy http://host:port
 ```
 
-If the script returns HTML, 403, or network errors, stop debugging after one or two attempts and switch back to the browser JSON workflow.
+If the script returns HTML, 403, or network errors, explain the failure and offer the Browser JSON Workflow.
 
 ## Keyword Expansion
 
-When the user gives a broad product idea or Chinese description, expand it into practical English Reddit search terms before generating links.
+When the user gives a broad product idea or Chinese description, expand it into practical English Reddit search terms before collection.
 
 Create keyword groups:
 
@@ -214,7 +241,7 @@ Use the expanded keywords to suggest 3-6 searches, starting broad and then narro
 
 ## Subreddit Selection Rules
 
-When the user starts with a product idea but has not provided a specific subreddit, first identify candidate subreddits before generating post-list JSON links.
+When the user starts with a product idea but has not provided a specific subreddit, first identify candidate subreddits before collecting the post list.
 
 Default rules:
 
@@ -248,7 +275,7 @@ When analyzing subreddit post lists:
 3. Classify each post by content type.
 4. Rank posts by relevance, score, comment count, and product signal.
 5. Choose 3-5 posts for deeper comment analysis.
-6. Output a recommended deep-dive table with JSON links and reasons.
+6. Output a recommended deep-dive table with Reddit permalinks and reasons. Include browser JSON collection links only when the user has chosen the manual workflow.
 
 Prioritize posts for deeper comment analysis when they contain:
 
@@ -291,9 +318,9 @@ Formatting rules:
 
 Table columns:
 
-| 帖子标题 | 帖子类型 | 涉及场景 | 产品信号 | 评论价值 | 是否深化 | 深化理由 | 评论JSON |
+| 帖子标题 | 帖子类型 | 涉及场景 | 产品信号 | 评论价值 | 是否深化 | 深化理由 | 来源链接 |
 |---|---|---|---|---|---|---|---|
-| Short title | 求助帖 | pantry | pull-out bins | 高 | 是 | 明确痛点和产品词 | [打开JSON](url) |
+| Short title | 求助帖 | pantry | pull-out bins | 高 | 是 | 明确痛点和产品词 | [原帖](url) |
 
 ## Community Overview Workflow
 
