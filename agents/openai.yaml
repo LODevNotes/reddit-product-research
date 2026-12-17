@@ -1,3 +1,3 @@
 display_name: Reddit Product Research
 short_description: Turn Reddit posts and comments into Amazon product opportunity insights.
-default_prompt: Use Apify by default for fresh Reddit collection. If APIFY_TOKEN is missing, guide the user through setup and wait. Use manual Reddit JSON only if the user opts out of Apify. Analyze pain points, buying intent, and product opportunities in Chinese with source links.
+default_prompt: Use Apify for fresh Reddit collection and Xiyou Insights MCP for Amazon validation. Guide the user through missing setup and wait at the affected stage. Switch to the corresponding manual workflow only if the user opts out. Report 用户痛点, 产品机会, 值得开发的方向, and Amazon 验证表 with source links.

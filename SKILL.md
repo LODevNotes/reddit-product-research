@@ -1,6 +1,6 @@
 ---
 name: reddit-product-research
-description: Use when Codex needs to perform Reddit-based product research, especially for Amazon product development, product opportunity discovery, user pain point mining, subreddit analysis, comment analysis, competitor complaint discovery, user-language extraction, and product validation planning. Collect fresh Reddit data with Apify by default. Guide users through token setup when credentials are missing. Use manual Reddit JSON only when the user explicitly opts out of Apify.
+description: Use when Codex needs to research Reddit user pain points, discover product opportunities, and validate them for Amazon. Use Apify for fresh Reddit collection and Xiyou Insights MCP for Amazon validation by default. Guide users through missing setup and wait at that stage. Use the corresponding manual workflow only when the user explicitly opts out.
 ---
 
 # Reddit Product Research
@@ -8,6 +8,8 @@ description: Use when Codex needs to perform Reddit-based product research, espe
 Use this skill to act as a Reddit product-research assistant.
 
 The user is building Amazon products across categories such as home, outdoor, sports, toys, apparel, pet, beauty, tools, and hobby products. The goal is practical product opportunity signals, not generic social-media summaries.
+
+Start with the target market and research scope. Collect and rank Reddit posts, deepen selected threads, and turn the evidence into hypotheses and Amazon keywords. When the task reaches Amazon validation, check Xiyou MCP and complete the validation before recommending what to develop. For Reddit-only requests, deliver the requested Reddit findings when ready.
 
 ## Safety And Scope
 
@@ -422,24 +424,14 @@ Report these as uncertainty, not automatic rejection.
 
 ## Output Format
 
-For Reddit product research, answer with these Chinese sections when relevant:
+Use these four Chinese headings, in this order, for an end-to-end research report. Use the user's requested language when specified.
 
-- 数据完整性声明
-- 调研对象
-- 数据来源
-- 关键帖子或评论链接
-- 数据能证明什么
-- 数据不能证明什么
-- 用户痛点
-- 高频需求
-- 用户原话摘要
-- 购买意图或交易信号
-- 建议深化帖子表
-- 产品机会证据表
-- 可能产品机会
-- 可差异化方向
-- 风险与不确定性
-- 下一步验证建议
+1. **用户痛点** — State the target market, data source, post and comment coverage, and any limitations. Summarize problems in concrete usage situations, recurring needs, user-language examples, and buying or switching signals. Cite original Reddit posts or comments.
+2. **产品机会** — Include the Product Opportunity Evidence table with supporting evidence, counterevidence and risks, buyer intent, room for differentiation, and evidence strength.
+3. **值得开发的方向** — Rank the directions worth prototyping or validating, explain the decision and remaining uncertainty, and name a small product test. When evidence is thin, label candidates `待验证` and explain what evidence would justify moving forward.
+4. **Amazon 验证表** — Keep the five-column table in Reddit To Amazon Validation Bridge. Add verified search metrics, ASINs, prices, listing claims, or review findings in the relevant cells or in notes immediately below. Give the Amazon marketplace and the report date or period when available. Mark missing fields `待验证` and report any Xiyou Credits confirmed for the task.
+
+While waiting for setup, give the configuration steps and the status of that stage. Keep and share the Reddit findings already completed. Resume from that stage after configuration and reuse existing evidence.
 
 First-round post-list analysis must include `建议深化帖子表`.
 
@@ -468,11 +460,42 @@ Use these dimensions only when there is enough evidence:
 
 Score each dimension from 1 to 5 and explain the evidence behind the score. If evidence is not enough, say which score is uncertain.
 
+## Amazon Validation With Xiyou Insights MCP
+
+Xiyou Insights (西柚洞察) MCP is the default once the research reaches Amazon validation. If the user has already chosen public listing validation, go directly to the Public Listing Workflow. Otherwise, discover the Xiyou tools in the current Codex session. A connected app may expose them under a namespace such as `xydc_mcp`. A separately configured MCP server may use a different name.
+
+- If the keyword and ASIN tools are available, use the free `get_account_credit_quota` check when exposed to verify the connection and available Credits. If the quota tool is absent, proceed with the available keyword and ASIN tools and report quota only when verifiable.
+- If the core Xiyou tools are absent, disabled, or require login, provide the setup instructions below in Chinese and wait for the user to finish. If a request hits a connection, permission, or quota issue, explain the specific issue and pause the affected step if it cannot be resolved. Retain the marketplace, shortlisted hypotheses and keywords, source links, and any existing files or run IDs so the user can continue from the Amazon stage after a restart.
+- Use the Public Listing Workflow only when the user explicitly declines or skips Xiyou setup, or explicitly chooses public listing validation. An unresolved issue leaves the affected findings pending.
+
+### First-Time Xiyou Setup
+
+- In Codex Desktop, open settings and add an MCP server under Plugins or MCP servers. Choose Streamable HTTP and use `https://mcp.xydc.com/mcp` when the client supports OAuth. Complete the sign-in and authorization on Xiyou's page. For clients that use a static MCP link, follow the [Xiyou Codex Desktop guide](https://platform.xydc.com/docs/mcp-access/codex) and enter the link directly into local settings.
+- If the user uses Codex CLI, register the server and check that it is listed. If authorization is still needed, run `codex mcp login xydc-mcp` and complete OAuth in the browser. The [Xiyou MCP access guide](https://platform.xydc.com/docs/mcp-access) describes both authentication options.
+
+  ```bash
+  codex mcp add xydc-mcp --url https://mcp.xydc.com/mcp
+  codex mcp list
+  ```
+
+- Keep static tokens, token-bearing URLs, and authorization codes in the user's client. Ask the user to confirm when connected. If the tools do not appear after setup, start a fresh Codex conversation after following the client's reload or restart instructions and continue from the saved research summary.
+
+### Xiyou Validation Steps
+
+1. Use the user's Amazon marketplace. Batch a short list of keyword variants derived from the Reddit evidence in `get_keyword_info`. Record the returned weekly search volume, competition difficulty, report dates, and representative ASINs. Keep related keyword volumes separate because buyer searches can overlap.
+2. Use `get_keyword_asin_analysis` when a keyword needs a closer look at its competing products. Fetch a targeted batch with `get_asin_info` to compare representative ASINs by price, key features, and relevant product attributes. Check which parts of the Reddit pain point existing products address and which differences would need real-world testing.
+3. If `get_asin_reviews` is available on the account, use a small sample of relevant low-star reviews to check whether the same problem appears after purchase. Otherwise use any review evidence already supplied by the user and record review gaps as `待验证`. Attribute listing claims to the listing and review experiences to the review.
+4. Fill `user_task` and `intent_summary` on tool calls when the schema exposes them. Use the user's original task in `user_task` with sensitive details redacted, and a short step-specific purpose in `intent_summary`. Reuse completed lookups, respect the user's limits and available quota, and report confirmed Credits from returned responses. For a paid request with an uncertain outcome, check its status or billing record before repeating it.
+
+### Public Listing Workflow
+
+When the user explicitly chooses this path, use publicly accessible Amazon listings and reviews to validate the same shortlist. Record the product links, observed prices and features, and any review complaints you can read. If access or a metric is missing, mark the field `待验证`. Use the same five-column Amazon verification table.
+
 ## Reddit To Amazon Validation Bridge
 
-After Reddit analysis, recommend the next validation step. Do not treat Reddit as enough by itself.
+After Reddit analysis, use the selected Amazon validation workflow to test the hypotheses. Treat Reddit as qualitative support for the scenario and use Amazon evidence to assess demand and existing offers.
 
-Use this table when moving from Reddit evidence to Amazon validation:
+Use this table in the `Amazon 验证表` section:
 
 | Reddit信号 | 对应Amazon关键词 | 需要查看的竞品 | 重点看哪些差评 | 验证目的 |
 |---|---|---|---|---|

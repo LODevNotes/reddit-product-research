@@ -2,7 +2,7 @@
 
 Turn Reddit posts and comments into practical product opportunity insights, especially for Amazon product research.
 
-This repository contains a Codex skill with automatic Apify collection and a direct Reddit JSON helper. Collect public posts and comments, check their coverage, then analyze user pain points, buying intent, product language, risks, and validation steps.
+This Codex skill collects public Reddit posts and comments through Apify and validates Amazon opportunities through Xiyou Insights (西柚洞察) MCP. It turns user pain points and counterevidence into product directions and a validation plan.
 
 ## What Is Included
 
@@ -15,6 +15,7 @@ This repository contains a Codex skill with automatic Apify collection and a dir
 
 - Node.js 18 or newer. The Apify CLI requires Node.js 18.3 or newer.
 - For Apify collection, set `APIFY_TOKEN` in the process environment and allow network access to `api.apify.com`.
+- For Amazon validation, connect Xiyou Insights MCP in Codex.
 - For direct JSON collection, allow network access to `reddit.com`.
 - No Reddit login, cookies, posting, voting, or moderation access is required.
 
@@ -32,6 +33,21 @@ npm run apify -- collect "<run-id>"
 Use `search all` for an unscoped Reddit search. Pass several queries as separate quoted arguments. The post limit applies to each source or query. `--max-charge` sets the USD cap for an individual Actor run and defaults to `0.25`. The `collect` command resumes an existing run without starting a new one.
 
 The CLI writes JSON to standard output and prints the Apify run ID to standard error. Successful output includes the dataset ID, post and comment rows, and observed comment counts by post. The Actor only returns available comments. Use the run status message and row warnings when interpreting missing data or counts. Keep Reddit permalinks with any evidence cited.
+
+## Amazon Validation With Xiyou Insights MCP
+
+In Codex Desktop, add Xiyou as a Streamable HTTP MCP server. Use the public server URL `https://mcp.xydc.com/mcp` and complete OAuth when offered, or use the local connection steps in the [Xiyou Codex Desktop guide](https://platform.xydc.com/docs/mcp-access/codex).
+
+In Codex CLI, register the server and confirm it is listed.
+
+```bash
+codex mcp add xydc-mcp --url https://mcp.xydc.com/mcp
+codex mcp list
+```
+
+If authorization is still needed, run `codex mcp login xydc-mcp`. Keep credentials and token-bearing URLs in your local client. [Xiyou MCP access guide](https://platform.xydc.com/docs/mcp-access)
+
+If Xiyou is unavailable when the skill reaches the Amazon stage, it will guide you through configuration and keep your Reddit results for resuming. Choose public listing validation explicitly if you prefer to skip Xiyou. The skill uses observable product-page and review evidence on that path and marks unavailable metrics as `待验证`.
 
 ## Direct Reddit CLI
 
@@ -75,11 +91,10 @@ node scripts/reddit-readonly.mjs search all "camping storage" --limit 10 --proxy
 ## Research Workflow
 
 1. Define the product category, target user, market, subreddit candidates, and English keywords.
-2. Collect post-list JSON with `posts` or `search`.
-3. Select high-value posts for comment analysis.
-4. Collect thread JSON with `thread`.
-5. Check whether comments are complete before making conclusions.
-6. Extract pain points, buying intent, exact user language, product hypotheses, counter evidence, and Amazon validation steps.
+2. Use Apify to collect and rank relevant posts. Select three to five high-value threads, collect their comments, and check coverage.
+3. Summarize user pain points, buying intent, exact user language, product hypotheses, and counterevidence.
+4. Validate shortlisted directions with Xiyou MCP. Batch keyword and ASIN lookups, compare offers with the Reddit evidence, and report the Credits used when available.
+5. Deliver **用户痛点**, **产品机会**, **值得开发的方向**, and **Amazon 验证表**, in that order.
 
 The skill instructions in `SKILL.md` describe the full Chinese-language analysis format and evidence rules.
 
